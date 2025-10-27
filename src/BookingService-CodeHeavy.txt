@@ -1,0 +1,71 @@
+import model.Booking;
+import model.Customer;
+import model.Taxi;
+import utils.DistanceCalculator;
+import utils.FareCalculator;
+import utils.TravelTimeCalculator;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class BookingService {
+
+    private final DistanceCalculator distanceCalculator;
+    private final FareCalculator fareCalculator;
+    private final TravelTimeCalculator timeCalculator;
+
+    public BookingService(DistanceCalculator distanceCalculator,
+                          FareCalculator fareCalculator,
+                          TravelTimeCalculator timeCalculator) {
+        this.distanceCalculator = distanceCalculator;
+        this.fareCalculator = fareCalculator;
+        this.timeCalculator = timeCalculator;
+    }
+
+    public Booking bookTaxi(List<Taxi> allTaxis, Customer customer) {
+        List<Taxi> freeTaxis = getAvailableTaxis(allTaxis, customer.getFrom(), customer.getPickupTime());
+        if (freeTaxis.isEmpty()) {
+            System.out.println("❌ No taxis available at this time!");
+            return null;
+        }
+
+        Taxi selectedTaxi = selectOptimalTaxi(freeTaxis, customer.getFrom());
+        int distance = distanceCalculator.calculateDistance(customer.getFrom(), customer.getTo());
+        int fare = fareCalculator.calculateFare(distance);
+        int dropTime = customer.getPickupTime() + timeCalculator.calculateTravelTime(customer.getFrom(), customer.getTo());
+
+        Booking booking = new Booking(dropTime, fare, customer, selectedTaxi.getTaxiID());
+        selectedTaxi.updateAfterBooking(customer.getTo(), dropTime, fare, booking);
+
+        System.out.println("✅ Booking Confirmed! Taxi " + selectedTaxi.getTaxiID() +
+                " allocated to Customer " + customer.getCustomerID());
+        return booking;
+    }
+
+    private List<Taxi> getAvailableTaxis(List<Taxi> taxis, char pickup, int pickupTime) {
+        List<Taxi> free = new ArrayList<>();
+        for (Taxi taxi : taxis) {
+            int travelTime = timeCalculator.calculateTravelTime(taxi.getCurrentLocation(), pickup);
+            if (taxi.getNextFreeTime() + travelTime <= pickupTime) {
+                free.add(taxi);
+            }
+        }
+        return free;
+    }
+
+    private Taxi selectOptimalTaxi(List<Taxi> taxis, char pickup) {
+        Taxi best = null;
+        int bestDistance = Integer.MAX_VALUE;
+        int leastEarnings = Integer.MAX_VALUE;
+
+        for (Taxi taxi : taxis) {
+            int distance = distanceCalculator.calculateDistance(taxi.getCurrentLocation(), pickup);
+            if (distance < bestDistance || (distance == bestDistance && taxi.getTotalEarnings() < leastEarnings)) {
+                best = taxi;
+                bestDistance = distance;
+                leastEarnings = taxi.getTotalEarnings();
+            }
+        }
+        return best;
+    }
+}
